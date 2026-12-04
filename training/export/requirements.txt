@@ -1,0 +1,16 @@
+# Export-only dependencies. Install separately from training/requirements.txt:
+#
+#     pip install -r training/requirements.txt
+#     pip install -r training/export/requirements.txt
+#
+# Why a second file instead of one list? coremltools pins a narrower range of
+# Python, numpy and protobuf versions than PyTorch does, and it is not needed to
+# train or evaluate. Keeping it out of training/requirements.txt means a Colab
+# training run cannot be broken by an export-only dependency, and a laptop
+# export cannot be broken by a training-only one.
+#
+# Pin to coremltools 8.x–9.x for PyTorch 2.x conversion and the current
+# coremltools.optimize.coreml API. Note: coremltools sometimes supports a
+# narrower PyTorch minor-version range than training/requirements.txt allows,
+# so you may see an "untested torch version" warning during conversion.
+coremltools>=8.0,<10.0
