@@ -1,0 +1,36 @@
+# Training data: raw data is not committed. This folder holds download scripts only.
+training/data/*
+!training/data/README.md
+!training/data/*.py
+!training/data/*.sh
+
+# Large training artifacts (checkpoints, exports, converted models).
+# Bundled app models under app/Models/ are intentionally NOT ignored, because they
+# must ship inside the app bundle.
+training/**/*.pt
+training/**/*.pth
+training/**/*.ckpt
+training/**/*.onnx
+training/**/*.mlmodel
+training/**/*.mlpackage/
+training/**/*.safetensors
+training/**/*.h5
+training/**/*.bin
+
+# Python
+__pycache__/
+.venv/
+venv/
+*.pyc
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# macOS and Xcode
+.DS_Store
+DerivedData/
+xcuserdata/
+*.xcuserstate
+build/
+.swiftpm/
