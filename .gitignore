@@ -4,6 +4,9 @@ training/data/*
 !training/data/*.py
 !training/data/*.sh
 
+# Training runs (checkpoints and synthetic/local metric logs)
+training/runs/
+
 # Large training artifacts (checkpoints, exports, converted models).
 # Bundled app models under app/Models/ are intentionally NOT ignored, because they
 # must ship inside the app bundle.

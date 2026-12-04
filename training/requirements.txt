@@ -1,0 +1,17 @@
+# Training dependencies only. The iPhone app never imports any of this; it only
+# consumes the exported .mlpackage.
+#
+# Pinned to major versions (not exact patch versions) so Colab stays
+# installable, while still refusing a surprise breaking release.
+#
+# Deliberately NOT here:
+#   scipy  - Pearson r is four lines of numpy in training/src/eval.py.
+#   pandas - the label manifest is read with the stdlib csv module.
+# Keep this list short: every extra package is another thing to explain in
+# CREDITS.md and another thing that can break a Colab run.
+
+torch>=2.3,<3
+torchvision>=0.18,<1
+timm>=1.0,<2
+numpy>=1.26,<3
+Pillow>=10,<13
