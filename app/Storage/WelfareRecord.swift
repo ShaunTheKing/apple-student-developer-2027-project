@@ -55,9 +55,21 @@ final class WelfareRecord {
     var groomingFraction: Double
     var hunchedFraction: Double
 
-    /// Unused until the body-mask pipeline exists, but stored so old records
-    /// keep working when real measurements replace the placeholder pattern.
+    /// One plain-language paragraph describing how the activity numbers were
+    /// measured (masking method, speed, hunched time, reliability).
     var activityNote: String
+
+    /// Frames the quality check threw away as blurry or badly exposed before
+    /// scoring. Zero for old records.
+    var skippedFrameCount: Int = 0
+
+    /// `true` when the activity fractions were measured from body masks rather
+    /// than filled in with a placeholder pattern.
+    var isActivityMeasured: Bool = false
+
+    /// One sentence about frame quality (for example "kept the 12 sharpest
+    /// frames"). Empty when every frame was fine.
+    var frameQualityNote: String = ""
 
     init(
         mouseLabel: String,
@@ -77,7 +89,10 @@ final class WelfareRecord {
         restingFraction: Double,
         groomingFraction: Double,
         hunchedFraction: Double,
-        activityNote: String
+        activityNote: String,
+        skippedFrameCount: Int = 0,
+        isActivityMeasured: Bool = false,
+        frameQualityNote: String = ""
     ) {
         self.mouseLabel = mouseLabel
         self.createdAt = createdAt
@@ -97,6 +112,9 @@ final class WelfareRecord {
         self.groomingFraction = groomingFraction
         self.hunchedFraction = hunchedFraction
         self.activityNote = activityNote
+        self.skippedFrameCount = skippedFrameCount
+        self.isActivityMeasured = isActivityMeasured
+        self.frameQualityNote = frameQualityNote
     }
 
     /// Builds a record straight from a finished analysis.
@@ -119,7 +137,10 @@ final class WelfareRecord {
             restingFraction: report.activity.fraction(for: .resting),
             groomingFraction: report.activity.fraction(for: .grooming),
             hunchedFraction: report.activity.fraction(for: .hunched),
-            activityNote: report.activity.note
+            activityNote: report.activity.note,
+            skippedFrameCount: report.skippedFrameCount,
+            isActivityMeasured: !report.activity.isPlaceholder,
+            frameQualityNote: report.frameQualityNote
         )
     }
 

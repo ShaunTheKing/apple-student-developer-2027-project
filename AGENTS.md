@@ -151,6 +151,7 @@ Validation without lab access:
 | **Orchestrator** | Gemini 4 Neon (medium) | `antigravity_2` / `gemini-4-neon` (`thought_level: medium`) | Planning, judgment, and delegation; the main agent Shaun talks to |
 | **Reviewer** | Claude Opus 5.5 (medium) | `claudeAgent` / `claude-opus-5-5` (`effort: medium`) | Strong, independent model from the developer's to catch mistakes |
 | **Developer** | SubQ Savant 1.4 Free | `opencode` / `opencode/subq-savant-1.4-free` (`variant: high`; fallback: `opencode/deepseek-v4.1-flash-free`, `opencode-go/deepseek-v4.1-flash`) | Free, massive-context coding model for the bulk of the code |
+| **Developer (Important / High-Accuracy)** | Claude Opus 5.5 (medium) | `claudeAgent` / `claude-opus-5-5` (`effort: medium`) | Accuracy-critical code (ML splits/metrics, Core ML math, tricky concurrency or bug fixes) |
 | **Researcher** | Gemini 4 Neon (medium) | `antigravity_2` / `gemini-4-neon` (`thought_level: medium`) | Reading pages and writing summaries |
 | **Tester** | Hy4 Flash (free) | `opencode` / `opencode/hy4-flash-free` | Running tests and reporting results |
 | **Explainer** | Hy4 Flash (free) | `opencode` / `opencode/hy4-flash-free` | Plain-language write-ups |

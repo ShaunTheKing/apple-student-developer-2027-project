@@ -23,6 +23,16 @@ struct DemoModeView: View {
     @State private var savedRecord: WelfareRecord?
     @State private var analysisTask: Task<Void, Never>?
 
+    /// The scorer this screen will actually use: the trained model when it
+    /// loads, the placeholder otherwise. Created once so the status chip and
+    /// the analysis cannot disagree about which one is running.
+    @State private var scorer: (any GrimaceScorer)?
+
+    /// The one background job that loads the scorer. Kept so that the
+    /// screen's `.task` and an early tap on "Analyze" await the *same* load
+    /// instead of compiling the model twice.
+    @State private var scorerLoadTask: Task<any GrimaceScorer, Never>?
+
     /// File name of the bundled clip. It must stay in sync with the resource
     /// `app/Demo/demo_mouse_clip.mp4` in the Xcode project.
     private let clipResourceName = "demo_mouse_clip"
@@ -72,6 +82,7 @@ struct DemoModeView: View {
             }
             .task {
                 preparePlayer()
+                await prepareScorer()
             }
             .onDisappear {
                 // Leaving the screen should stop background work rather than
@@ -155,16 +166,33 @@ struct DemoModeView: View {
     private var placeholderNote: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                TagChip(text: "Placeholder scorer", systemImage: "questionmark.diamond", tint: .orange)
+                if isUsingPlaceholderScorer {
+                    TagChip(text: "Placeholder scorer", systemImage: "questionmark.diamond", tint: .orange)
+                } else {
+                    TagChip(text: "Trained model", systemImage: "brain", tint: .green)
+                }
                 TagChip(text: "Works offline", systemImage: "wifi.slash", tint: .secondary)
             }
 
-            Text("No trained model is bundled yet. Scores here come from simple brightness and contrast measurements on each frame, so they are a shape for the screens to fill in — not a welfare result. Every report made with the placeholder is marked and asks for a human to check the video.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if isUsingPlaceholderScorer {
+                Text("No trained model is bundled yet. Scores here come from simple brightness and contrast measurements on each frame, so they are a shape for the screens to fill in — not a welfare result. Every report made with the placeholder is marked and asks for a human to check the video.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, 4)
+    }
+
+    /// Whether the scorer actually in use is the placeholder.
+    ///
+    /// This asks the loaded instance, not whether a model file exists: a
+    /// bundled model that fails to load quietly falls back to the placeholder,
+    /// and the UI must not keep claiming "Trained model" when that happens.
+    /// Before the scorer is created we assume the placeholder, so the screen
+    /// never over-claims.
+    private var isUsingPlaceholderScorer: Bool {
+        scorer?.isPlaceholder ?? true
     }
 
     // MARK: - Actions
@@ -178,6 +206,33 @@ struct DemoModeView: View {
         created.actionAtItemEnd = .pause
         player = created
         created.play()
+    }
+
+    /// Picks the scorer once per screen. Loading a Core ML model is not free,
+    /// so we keep the instance for both the status chip and the analysis.
+    ///
+    /// The view runs on the main actor, so the load itself is pushed to a
+    /// detached task: compiling the model must never freeze scrolling or the
+    /// video player. Only the final assignment to `scorer` happens back here
+    /// on the main actor, where `@State` lives.
+    private func prepareScorer() async {
+        if scorer != nil { return }
+        let loaded = await scorerLoader().value
+        if scorer == nil { scorer = loaded }
+    }
+
+    /// Returns the shared loading task, starting it the first time.
+    ///
+    /// `Task.detached` (not `Task {}`) so the work does not inherit the main
+    /// actor. The result type `any GrimaceScorer` is `Sendable` because the
+    /// protocol requires it, so it can cross back to the main actor safely.
+    private func scorerLoader() -> Task<any GrimaceScorer, Never> {
+        if let scorerLoadTask { return scorerLoadTask }
+        let task = Task.detached(priority: .userInitiated) {
+            GrimaceScorerFactory.makeDefault()
+        }
+        scorerLoadTask = task
+        return task
     }
 
     /// Kicks off frame sampling and scoring.
@@ -195,12 +250,24 @@ struct DemoModeView: View {
         progress = 0
         stageText = "Reading video…"
 
-        let analyzer = ClipAnalyzer(
-            reader: VideoReader(framesPerSecond: 5),
-            scorer: PlaceholderGrimaceScorer()
-        )
-
         analysisTask = Task {
+            // Reuse the scorer the status chip describes. If the person tapped
+            // before it finished loading, wait for that same background load
+            // (never load on the main thread here).
+            let activeScorer: any GrimaceScorer
+            if let scorer {
+                activeScorer = scorer
+            } else {
+                stageText = "Loading model…"
+                activeScorer = await scorerLoader().value
+                if scorer == nil { scorer = activeScorer }
+            }
+
+            let analyzer = ClipAnalyzer(
+                reader: VideoReader(framesPerSecond: 5),
+                scorer: activeScorer
+            )
+
             do {
                 for try await update in analyzer.analyze(url: clipURL, mouseLabel: SampleHistory.demoMouseLabel) {
                     switch update {

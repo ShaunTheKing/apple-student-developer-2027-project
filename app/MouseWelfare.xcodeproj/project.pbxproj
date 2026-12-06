@@ -18,6 +18,10 @@
 		4D5700000000000000000024 /* PreviewSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000023 /* PreviewSupport.swift */; };
 		4D5700000000000000000026 /* WelfareRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000025 /* WelfareRecord.swift */; };
 		4D5700000000000000000028 /* demo_mouse_clip.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000027 /* demo_mouse_clip.mp4 */; };
+		4D570000000000000000002A /* FaceSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000029 /* FaceSelector.swift */; };
+		4D570000000000000000002C /* BodyMasker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D570000000000000000002B /* BodyMasker.swift */; };
+		4D570000000000000000002E /* BehaviorFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D570000000000000000002D /* BehaviorFeatures.swift */; };
+		4D5700000000000000000030 /* CoreMLGrimaceScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D570000000000000000002F /* CoreMLGrimaceScorer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +36,10 @@
 		4D5700000000000000000023 /* PreviewSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewSupport.swift; sourceTree = "<group>"; };
 		4D5700000000000000000025 /* WelfareRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelfareRecord.swift; sourceTree = "<group>"; };
 		4D5700000000000000000027 /* demo_mouse_clip.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = demo_mouse_clip.mp4; sourceTree = "<group>"; };
+		4D5700000000000000000029 /* FaceSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceSelector.swift; sourceTree = "<group>"; };
+		4D570000000000000000002B /* BodyMasker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyMasker.swift; sourceTree = "<group>"; };
+		4D570000000000000000002D /* BehaviorFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BehaviorFeatures.swift; sourceTree = "<group>"; };
+		4D570000000000000000002F /* CoreMLGrimaceScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreMLGrimaceScorer.swift; sourceTree = "<group>"; };
 		4D570000000000000000000A /* MouseWelfare.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MouseWelfare.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -47,8 +55,12 @@
 		4D5700000000000000000006 /* Pipeline */ = {
 			isa = PBXGroup;
 			children = (
-				4D5700000000000000000017,
-				4D5700000000000000000015,
+				4D570000000000000000002D /* BehaviorFeatures.swift */,
+				4D570000000000000000002B /* BodyMasker.swift */,
+				4D570000000000000000002F /* CoreMLGrimaceScorer.swift */,
+				4D5700000000000000000029 /* FaceSelector.swift */,
+				4D5700000000000000000017 /* GrimaceScorer.swift */,
+				4D5700000000000000000015 /* VideoReader.swift */,
 			);
 			path = Pipeline;
 			sourceTree = "<group>";
@@ -136,6 +148,10 @@
 				4D5700000000000000000022 /* AccuracyView.swift in Sources */,
 				4D5700000000000000000024 /* PreviewSupport.swift in Sources */,
 				4D5700000000000000000026 /* WelfareRecord.swift in Sources */,
+				4D570000000000000000002A /* FaceSelector.swift in Sources */,
+				4D570000000000000000002C /* BodyMasker.swift in Sources */,
+				4D570000000000000000002E /* BehaviorFeatures.swift in Sources */,
+				4D5700000000000000000030 /* CoreMLGrimaceScorer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

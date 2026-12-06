@@ -78,14 +78,14 @@ struct FrameGrimaceScore: Sendable {
     }
 }
 
-// MARK: - Activity and posture (placeholder for now)
+// MARK: - Activity and posture
 
-/// A placeholder summary of what the animal was doing during the clip.
+/// What the animal was doing during the clip, measured from body masks.
 ///
-/// AGENTS.md section 3 asks for activity bouts computed from body masks
-/// (centroid speed, immobility, area, elongation). That pipeline does not exist
-/// yet, so this type exists to give the results screen its final shape while
-/// being explicit — see `isPlaceholder` — that the numbers are illustrative.
+/// The four bout shares come from `BehaviorFeatureExtractor`, which is
+/// pixel-based (centroid movement, motion energy, mask shape). The thresholds
+/// behind it are prototypes, not a validated behavioral classifier, so the
+/// `note` always says where the numbers came from and how far to trust them.
 struct ActivitySummary: Sendable {
     enum Bout: String, CaseIterable, Identifiable, Sendable {
         case active
@@ -120,9 +120,43 @@ struct ActivitySummary: Sendable {
     let fractions: [Bout: Double]
     /// One sentence explaining where these numbers came from.
     let note: String
+    /// `true` when the numbers are illustrative rather than measured.
     let isPlaceholder: Bool
+    /// Average centroid speed, in fractions of the frame per second.
+    let meanSpeed: Double
+    /// Total centroid distance travelled, in fractions of the frame.
+    let totalDistance: Double
+    /// Share of the clip where both the centroid and the pixels barely moved.
+    let immobilityFraction: Double
+    /// `true` when enough of the clip looked compact and still to flag a
+    /// hunched posture. Prototype threshold, not a diagnosis.
+    let isHunched: Bool
+
+    init(
+        fractions: [Bout: Double],
+        note: String,
+        isPlaceholder: Bool,
+        meanSpeed: Double = 0,
+        totalDistance: Double = 0,
+        immobilityFraction: Double = 0,
+        isHunched: Bool = false
+    ) {
+        self.fractions = fractions
+        self.note = note
+        self.isPlaceholder = isPlaceholder
+        self.meanSpeed = meanSpeed
+        self.totalDistance = totalDistance
+        self.immobilityFraction = immobilityFraction
+        self.isHunched = isHunched
+    }
 
     func fraction(for bout: Bout) -> Double { fractions[bout] ?? 0 }
+
+    /// Used when the clip is too short or no mask could be built. All shares
+    /// read as 0%, which is honest: nothing was measured.
+    static func unavailable(note: String) -> ActivitySummary {
+        ActivitySummary(fractions: [:], note: note, isPlaceholder: true)
+    }
 }
 
 // MARK: - Clip-level result
@@ -153,12 +187,17 @@ struct ClipWelfareReport: Sendable {
     let confidence: Double
     /// How many frames the scorer actually saw.
     let sampledFrameCount: Int
+    /// How many sampled frames the quality check threw away as blurry or badly
+    /// exposed before scoring.
+    let skippedFrameCount: Int
+    /// One sentence about frame quality, or empty when every frame was fine.
+    let frameQualityNote: String
     /// Wall-clock seconds the analysis took, so speed claims can be measured
     /// instead of guessed.
     let analysisSeconds: Double
     /// `true` when a placeholder scorer produced this report.
     let isPlaceholder: Bool
-    /// Placeholder activity bouts.
+    /// Activity bouts measured from body masks.
     let activity: ActivitySummary
 
     /// `true` when the result is too uncertain to act on without a person
@@ -326,20 +365,25 @@ enum AnalysisUpdate: Sendable {
 struct ClipAnalyzer: Sendable {
     let reader: VideoReader
     let scorer: any GrimaceScorer
+    let bodyMasker: BodyMasker
+    let activityExtractor: BehaviorFeatureExtractor
 
     init(
         reader: VideoReader = VideoReader(framesPerSecond: 5),
-        scorer: any GrimaceScorer = PlaceholderGrimaceScorer()
+        scorer: any GrimaceScorer = GrimaceScorerFactory.makeDefault(),
+        bodyMasker: BodyMasker = BodyMasker(),
+        activityExtractor: BehaviorFeatureExtractor = BehaviorFeatureExtractor()
     ) {
         self.reader = reader
         self.scorer = scorer
+        self.bodyMasker = bodyMasker
+        self.activityExtractor = activityExtractor
     }
 
     /// Analyses one local video file.
     ///
-    /// Progress budget: sampling uses the first 55% of the bar (it is I/O and
-    /// decoding), scoring the remaining 45% (it is model work, which will grow
-    /// once a real model is in place).
+    /// Progress budget: sampling 40% (I/O and decoding), quality check and
+    /// scoring 45% (model work), body masking and activity 15%.
     func analyze(url: URL, mouseLabel: String) -> AsyncThrowingStream<AnalysisUpdate, Error> {
         AsyncThrowingStream { continuation in
             // Detached, so this never runs on the main thread even though the
@@ -352,18 +396,28 @@ struct ClipAnalyzer: Sendable {
                     let frames = try await reader.sampleFrames(from: url) { fraction in
                         continuation.yield(
                             .progress(
-                                fraction: fraction * 0.55,
+                                fraction: fraction * 0.40,
                                 stage: "Sampling frames…"
                             )
                         )
                     }
 
-                    var frameScores: [FrameGrimaceScore] = []
-                    frameScores.reserveCapacity(frames.count)
+                    // 1. Throw away frames that are too dark, blown out or blurry.
+                    continuation.yield(.progress(fraction: 0.40, stage: "Checking frame quality…"))
+                    let images = frames.map(\.image)
+                    let selection = FaceSelector.select(from: images)
 
-                    for (position, frame) in frames.enumerated() {
+                    // 2. Score the frames that survived, using the centre-square crop (TODO(verify): no face detector yet).
+                    var frameScores: [FrameGrimaceScore] = []
+                    frameScores.reserveCapacity(selection.keptIndices.count)
+
+                    for (position, index) in selection.keptIndices.enumerated() {
                         try Task.checkCancellation()
-                        let scored = try await scorer.score(frame: frame.image)
+                        let frame = frames[index]
+
+                        guard let crop = FaceSelector.centerSquareCrop(from: frame.image) else { continue }
+                        let scored = try await scorer.score(frame: crop)
+
                         // The scorer does not know the timestamp, so attach it here.
                         frameScores.append(
                             FrameGrimaceScore(
@@ -373,10 +427,11 @@ struct ClipAnalyzer: Sendable {
                                 isPlaceholder: scored.isPlaceholder
                             )
                         )
-                        let done = Double(position + 1) / Double(frames.count)
+
+                        let done = Double(position + 1) / Double(selection.keptIndices.count)
                         continuation.yield(
                             .progress(
-                                fraction: 0.55 + 0.45 * done,
+                                fraction: 0.40 + 0.45 * done,
                                 stage: "Scoring frames…"
                             )
                         )
@@ -386,11 +441,31 @@ struct ClipAnalyzer: Sendable {
                         throw VideoReaderError.noFramesProduced
                     }
 
+                    // 3. Body masks, then activity and posture from them.
+                    continuation.yield(.progress(fraction: 0.85, stage: "Finding the mouse in each frame…"))
+                    try Task.checkCancellation()
+                    // The masker hands back the grey frames it already drew, so
+                    // motion energy reuses them instead of redrawing every frame.
+                    let maskResult = bodyMasker.masks(for: images)
+
+                    try Task.checkCancellation()
+                    continuation.yield(.progress(fraction: 0.92, stage: "Measuring activity and posture…"))
+                    let activity = activityExtractor.summarize(
+                        masks: maskResult.masks,
+                        grays: maskResult.grays,
+                        sampledFrameCount: images.count,
+                        frameInterval: 1.0 / reader.framesPerSecond
+                    )
+
                     let report = Self.buildReport(
                         frameScores: frameScores,
                         mouseLabel: mouseLabel,
                         elapsedSeconds: Date().timeIntervalSince(startedAt),
-                        isPlaceholder: scorer.isPlaceholder
+                        isPlaceholder: scorer.isPlaceholder,
+                        activity: activity,
+                        skippedFrameCount: frames.count - frameScores.count,
+                        frameQualityNote: selection.note ?? "",
+                        confidenceScale: selection.confidenceScale
                     )
 
                     continuation.yield(.progress(fraction: 1, stage: "Done"))
@@ -415,7 +490,11 @@ struct ClipAnalyzer: Sendable {
         frameScores: [FrameGrimaceScore],
         mouseLabel: String,
         elapsedSeconds: Double,
-        isPlaceholder: Bool
+        isPlaceholder: Bool,
+        activity: ActivitySummary,
+        skippedFrameCount: Int,
+        frameQualityNote: String,
+        confidenceScale: Double
     ) -> ClipWelfareReport {
         var medians: [ActionUnit: Double] = [:]
         for unit in ActionUnit.allCases {
@@ -432,29 +511,18 @@ struct ClipAnalyzer: Sendable {
             actionUnitMedians: medians,
             totalScore: median(of: totalMedians),
             // Averaging per-frame confidence keeps the report honest: if most
-            // frames were ambiguous, the clip number is low too.
+            // frames were ambiguous, the clip number is low too. `confidenceScale`
+            // is below 1 when the quality check had to fall back to the sharpest
+            // frames because nothing passed the strict threshold.
             // TODO(verify) replace with calibrated model probabilities once the
             // trained Core ML model exists.
-            confidence: min(1, max(0, meanConfidence)),
+            confidence: min(1, max(0, meanConfidence * confidenceScale)),
             sampledFrameCount: frameScores.count,
+            skippedFrameCount: skippedFrameCount,
+            frameQualityNote: frameQualityNote,
             analysisSeconds: elapsedSeconds,
             isPlaceholder: isPlaceholder,
-            activity: placeholderActivity
-        )
-    }
-
-    /// The activity numbers shown on the results screen until the body-mask
-    /// pipeline exists. Fixed values, clearly labelled as placeholders in the UI.
-    private static var placeholderActivity: ActivitySummary {
-        ActivitySummary(
-            fractions: [
-                .active: 0.45,
-                .resting: 0.30,
-                .grooming: 0.15,
-                .hunched: 0.10,
-            ],
-            note: "Placeholder pattern. Body-mask tracking is not built yet, so these four shares are illustrative, not measured from the video.",
-            isPlaceholder: true
+            activity: activity
         )
     }
 

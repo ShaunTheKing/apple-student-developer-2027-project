@@ -166,7 +166,7 @@ def build_transform(image_size: int, train: bool) -> transforms.Compose:
     # Resize slightly larger, then centre-crop: the standard ImageNet eval
     # recipe, and the same numbers every time so val/test metrics are
     # comparable across epochs and runs.
-    resize_to = int(round(image_size * 1.14))  # 224 -> 256
+    resize_to = int(round(image_size * 1.14))  # 224 -> 255
     return transforms.Compose(
         [
             transforms.Resize(resize_to),

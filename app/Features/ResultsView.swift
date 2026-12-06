@@ -65,6 +65,15 @@ struct ResultsView: View {
             )
         }
 
+        if !record.frameQualityNote.isEmpty {
+            InfoBanner(
+                tone: .neutral,
+                systemImage: "camera.filters",
+                title: "Frame quality",
+                message: record.frameQualityNote
+            )
+        }
+
         if isTrendRising {
             InfoBanner(
                 tone: .warning,
@@ -137,7 +146,11 @@ struct ResultsView: View {
     private var activityCard: some View {
         SectionCard(title: "Activity and posture") {
             HStack(spacing: 8) {
-                TagChip(text: "Placeholder pattern", systemImage: "questionmark.diamond", tint: .orange)
+                if record.isActivityMeasured {
+                    TagChip(text: "Measured from video", systemImage: "video", tint: .green)
+                } else {
+                    TagChip(text: "Placeholder pattern", systemImage: "questionmark.diamond", tint: .orange)
+                }
             }
 
             ForEach(ActivitySummary.Bout.allCases) { bout in
@@ -236,6 +249,13 @@ struct ResultsView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if record.skippedFrameCount > 0 {
+                Text("\(record.skippedFrameCount) more frames were skipped as blurry or badly exposed before scoring.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, 4)
     }
