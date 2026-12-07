@@ -74,6 +74,11 @@ struct RootTabView: View {
                     Label("Demo", systemImage: "play.rectangle")
                 }
 
+            CaptureView()
+                .tabItem {
+                    Label("Capture", systemImage: "video")
+                }
+
             DashboardView()
                 .tabItem {
                     Label("Dashboard", systemImage: "chart.line.uptrend.xyaxis")
