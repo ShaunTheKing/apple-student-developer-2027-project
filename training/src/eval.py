@@ -292,7 +292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "(missing 'config' or 'model_state_dict')"
         )
 
-    config = TrainConfig(**checkpoint["config"])
+    config = TrainConfig.from_dict(checkpoint["config"])
     set_seed(config.seed)  # transforms are deterministic; this is belt and braces
 
     device = select_device()

@@ -16,7 +16,12 @@ import timm
 import torch
 import torch.nn as nn
 
-from .config import MAX_TOTAL_SCORE, NUM_ACTION_UNITS, SCORES_PER_ACTION_UNIT, TrainConfig
+from .config import (
+    MAX_TOTAL_SCORE,
+    NUM_ACTION_UNITS,
+    SCORES_PER_ACTION_UNIT,
+    TrainConfig,
+)
 
 
 class GrimaceNet(nn.Module):
@@ -48,12 +53,14 @@ class GrimaceNet(nn.Module):
         # pretrained=True downloads ImageNet weights once (needs network, and a
         # ~10 MB cache). pretrained=False trains from scratch: fine for the
         # synthetic smoke test, much worse on real data.
-        self.backbone = timm.create_model(backbone, pretrained=pretrained, num_classes=0)
+        self.backbone = timm.create_model(
+            backbone, pretrained=pretrained, num_classes=0
+        )
         features = self._probe_feature_dim()
 
         # ModuleList, not a single Linear, so each head keeps its own weights and
-        # its own gradient. Dropout before each head is the only regularisation;
-        # with a small dataset that matters more than architecture tweaks.
+        # its own gradient. Dropout before each head (config.dropout) adds
+        # regularisation right where five small classifiers can overfit.
         self.heads = nn.ModuleList(
             nn.Sequential(nn.Dropout(dropout), nn.Linear(features, num_classes_per_au))
             for _ in range(num_action_units)
@@ -103,6 +110,10 @@ def build_model(config: TrainConfig, pretrained: bool | None = None) -> GrimaceN
         pretrained=config.pretrained if pretrained is None else pretrained,
         num_action_units=NUM_ACTION_UNITS,
         num_classes_per_au=config.num_classes_per_au,
+        # Dropout has no weights, so any value loads any checkpoint's state_dict;
+        # the Sequential(Dropout, Linear) layout (and its "heads.N.1.*" keys) stays
+        # the same even at 0.0. eval()/export also switch dropout off entirely.
+        dropout=config.dropout,
         image_size=config.image_size,
     )
 
@@ -133,9 +144,7 @@ def predict_total_score(logits: torch.Tensor) -> tuple[torch.Tensor, torch.Tenso
         )
 
     # [0, 1, 2] on the same device/dtype as the logits.
-    score_values = torch.arange(
-        num_classes, device=logits.device, dtype=logits.dtype
-    )
+    score_values = torch.arange(num_classes, device=logits.device, dtype=logits.dtype)
 
     probabilities = torch.softmax(logits, dim=-1)  # (B, AU, classes)
     expected_total = (probabilities * score_values).sum(dim=-1).sum(dim=-1)

@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import os
 import random
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
@@ -97,16 +97,71 @@ class TrainConfig:
     # (the synthetic smoke test always does this).
     pretrained: bool = True
 
+    # --- Regularisation / optimisation (added after the first Tanaka run) ---
+    # That run peaked at epoch 3 and then memorised the training set (train AU
+    # acc 0.999 while val loss climbed from 0.09 to 1-2.8). Each knob below
+    # attacks that from a different side.
+    #
+    # Every new field has a default, so a checkpoint saved *before* these
+    # fields existed still loads: TrainConfig.from_dict fills in the defaults.
+    #
+    # AdamW weight decay: gently pulls weights toward zero every step, so the
+    # network prefers simple solutions over memorising individual frames.
+    weight_decay: float = 0.02
+    # Label smoothing: train against 95% "correct class" + 5% spread over the
+    # others instead of a hard 100%. Human grimace scores are noisy (raters
+    # disagree by a point all the time), so demanding total certainty teaches
+    # the model to be confidently wrong. Training loss only; val loss is plain.
+    label_smoothing: float = 0.05
+    # Gradient clipping: if one bad batch produces a huge gradient, scale it
+    # down to this norm instead of letting it throw the weights off a cliff.
+    grad_clip_norm: float = 1.0
+    # Early stopping: stop after this many epochs with no validation
+    # improvement. 0 disables it. best.pt is always the best epoch anyway;
+    # this just stops wasting Colab GPU time once the model starts overfitting.
+    patience: int = 5
+    # Dropout before each action-unit head. GrimaceNet already used 0.2 before
+    # this field existed, so 0.2 is also the honest default for old checkpoints.
+    # (Dropout has no weights, so it never affects loading a state_dict.)
+    dropout: float = 0.2
+    # Learning-rate schedule: linear warmup for this many epochs (only used
+    # when epochs >= 3), then cosine decay down to lr * min_lr_ratio.
+    warmup_epochs: int = 1
+    min_lr_ratio: float = 0.01
+
     def __post_init__(self) -> None:
         total_ratio = self.train_ratio + self.val_ratio + self.test_ratio
         if abs(total_ratio - 1.0) > 1e-6:
             raise ValueError(
                 f"train_ratio + val_ratio + test_ratio must equal 1.0, got {total_ratio:.6f}"
             )
+        if not 0.0 <= self.label_smoothing < 1.0:
+            raise ValueError(
+                f"label_smoothing must be in [0, 1), got {self.label_smoothing}"
+            )
+        if not 0.0 <= self.dropout < 1.0:
+            raise ValueError(f"dropout must be in [0, 1), got {self.dropout}")
+        if self.weight_decay < 0.0:
+            raise ValueError(f"weight_decay must be >= 0, got {self.weight_decay}")
+        if self.patience < 0:
+            raise ValueError(f"patience must be >= 0 (0 disables), got {self.patience}")
 
     def to_dict(self) -> dict[str, Any]:
         """Plain-Python copy, safe for json.dump and torch.save."""
         return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "TrainConfig":
+        """Rebuild a config from a checkpoint, tolerating schema drift.
+
+        * Missing keys (an older checkpoint) fall back to the dataclass defaults.
+        * Unknown keys (a checkpoint from a newer version of this file) are
+          dropped instead of crashing with "unexpected keyword argument".
+
+        Use this instead of ``TrainConfig(**checkpoint["config"])``.
+        """
+        known = {field.name for field in fields(cls)}
+        return cls(**{key: value for key, value in data.items() if key in known})
 
 
 # ---------------------------------------------------------------------------

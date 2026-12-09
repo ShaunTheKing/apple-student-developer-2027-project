@@ -142,8 +142,18 @@ def write_manifest(manifest_path: str | Path, rows: Sequence[Row]) -> Path:
 def build_transform(image_size: int, train: bool) -> transforms.Compose:
     """Train-time augmentation vs. deterministic val/test preprocessing."""
     if train:
+        # Why stronger augmentation: the first Tanaka run hit 0.999 train
+        # accuracy while validation collapsed, i.e. it memorised the exact
+        # pixels of ~6k near-duplicate video frames. Every random change below
+        # is one the label must survive, so the cheapest way to fit the
+        # training set becomes "learn the face", not "remember the frame".
         return transforms.Compose(
             [
+                # Small head tilts and off-centre faces, like a phone held at a
+                # slight angle or a face detector that crops a bit off-centre.
+                # Runs *before* the crop so most of the black corners it adds
+                # get cropped away instead of appearing in every image.
+                transforms.RandomAffine(degrees=15, translate=(0.08, 0.08)),
                 # RandomResizedCrop is the workhorse augmentation: it makes the
                 # model cope with different crops and zoom levels, which is
                 # exactly the variance we get from face detection in the app.
@@ -155,11 +165,21 @@ def build_transform(image_size: int, train: bool) -> transforms.Compose:
                 # labels. Free extra variety.
                 transforms.RandomHorizontalFlip(p=0.5),
                 # Exposure and white balance differ between labs and phone
-                # cameras; mild colour jitter stops the model relying on
-                # absolute brightness.
-                transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
+                # cameras; colour jitter stops the model relying on absolute
+                # brightness or a particular cage-light tint. Hue stays small:
+                # large hue shifts would turn pink ears/noses unrealistic.
+                transforms.ColorJitter(
+                    brightness=0.3, contrast=0.3, saturation=0.25, hue=0.04
+                ),
                 transforms.ToTensor(),
                 transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+                # Blank out a small random rectangle (after Normalize, so the
+                # default fill 0 means "average ImageNet colour", not black).
+                # Simulates a bar of the cage, a whisker shadow, or a paw over
+                # the face, and stops the model leaning on one single patch.
+                # Kept small (2-12% of the image) so all five action units are
+                # still usually visible and the labels stay true.
+                transforms.RandomErasing(p=0.2, scale=(0.02, 0.12)),
             ]
         )
 
@@ -226,9 +246,7 @@ class GrimaceFaceDataset(Dataset):
             image = handle.convert("RGB")
 
         image_tensor = self.transform(image)
-        targets = torch.tensor(
-            [row[au] for au in ACTION_UNITS], dtype=torch.long
-        )
+        targets = torch.tensor([row[au] for au in ACTION_UNITS], dtype=torch.long)
         return image_tensor, targets
 
 

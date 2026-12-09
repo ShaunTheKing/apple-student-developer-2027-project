@@ -243,7 +243,7 @@ def build_export_wrapper(
     ``pretrained=False`` is essential: we are loading our own weights, so the
     export must never touch the network or download ImageNet weights.
     """
-    config = TrainConfig(**checkpoint["config"])
+    config = TrainConfig.from_dict(checkpoint["config"])
 
     model = build_model(config, pretrained=False)
     model.load_state_dict(checkpoint["model_state_dict"])
