@@ -211,7 +211,9 @@ struct BehaviorFeatureExtractor: Sendable {
     // MARK: Per-frame geometry
 
     /// Centroid and elongation of one mask, plus how far to trust them.
-    private struct FrameGeometry {
+    /// Internal (not `private`) so `@testable` unit tests can assert the
+    /// degenerate-shape contract (elongation 1.0, unmeasurable) directly.
+    struct FrameGeometry {
         /// Normalised 0…1 centroid, or `nil` when the mask has no foreground.
         /// Deliberately *not* defaulted to the frame centre: a made-up (0.5, 0.5)
         /// would turn an empty frame into fake movement.
@@ -232,7 +234,7 @@ struct BehaviorFeatureExtractor: Sendable {
     /// Two passes over the foreground pixels: the first finds the centroid, the
     /// second accumulates the covariance around it. Both are O(pixels), which at
     /// ~160 px on the long side is trivial.
-    private func geometry(of mask: BodyMask) -> FrameGeometry {
+    func geometry(of mask: BodyMask) -> FrameGeometry {
         var count = 0
         var sumX = 0.0
         var sumY = 0.0
