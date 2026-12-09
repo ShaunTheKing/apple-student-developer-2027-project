@@ -25,6 +25,7 @@
 		4D5700000000000000000032 /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000031 /* CaptureView.swift */; };
 		4D5700000000000000000034 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000033 /* Assets.xcassets */; };
 		4D5700000000000000000038 /* PipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000037 /* PipelineTests.swift */; };
+		4D5700000000000000000044 /* GrimaceNet.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 4D5700000000000000000043 /* GrimaceNet.mlpackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +47,7 @@
 		4D5700000000000000000031 /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
 		4D5700000000000000000033 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4D5700000000000000000037 /* PipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineTests.swift; sourceTree = "<group>"; };
+		4D5700000000000000000043 /* GrimaceNet.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = GrimaceNet.mlpackage; sourceTree = "<group>"; };
 		4D5700000000000000000036 /* MouseWelfareTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MouseWelfareTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D570000000000000000000A /* MouseWelfare.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MouseWelfare.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -102,6 +104,14 @@
 			path = Demo;
 			sourceTree = "<group>";
 		};
+		4D5700000000000000000042 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				4D5700000000000000000043 /* GrimaceNet.mlpackage */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
 		4D5700000000000000000003 = {
 			isa = PBXGroup;
 			children = (
@@ -110,6 +120,7 @@
 				4D5700000000000000000007 /* Features */,
 				4D5700000000000000000008 /* Storage */,
 				4D5700000000000000000009 /* Demo */,
+				4D5700000000000000000042 /* Models */,
 				4D5700000000000000000033 /* Assets.xcassets */,
 				4D5700000000000000000035 /* Tests */,
 				4D5700000000000000000004 /* Products */,
@@ -207,6 +218,7 @@
 				4D570000000000000000002E /* BehaviorFeatures.swift in Sources */,
 				4D5700000000000000000030 /* CoreMLGrimaceScorer.swift in Sources */,
 				4D5700000000000000000032 /* CaptureView.swift in Sources */,
+				4D5700000000000000000044 /* GrimaceNet.mlpackage in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -12,6 +12,7 @@ struct AccuracyView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusBanner
+                    heldOutPrototypeResults
                     measuredToday
                     validationPlan
                     publishedBenchmark
@@ -27,30 +28,87 @@ struct AccuracyView: View {
 
     // MARK: - Status
 
+    private var hasBundledModel: Bool {
+        Bundle.main.url(
+            forResource: CoreMLGrimaceScorer.modelResourceName,
+            withExtension: CoreMLGrimaceScorer.modelExtension
+        ) != nil
+    }
+
     private var statusBanner: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "hourglass")
-                    .foregroundStyle(.orange)
-                Text("Pending real model training")
+                Image(systemName: hasBundledModel ? "cpu" : "hourglass")
+                    .foregroundStyle(hasBundledModel ? .blue : .orange)
+                Text(hasBundledModel
+                     ? "Condition-proxy prototype model bundled"
+                     : "Pending real model training")
                     .foregroundStyle(.primary)
             }
             .font(.headline)
 
-            Text("The grimace model has not been trained yet, so there is no accuracy number to report. The app currently runs a placeholder scorer that measures brightness and contrast, and every report it makes is labelled as a placeholder.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if hasBundledModel {
+                Text("This build bundles an offline 8-bit Core ML model (GrimaceNet, 1.6 MB, MobileNetV3-Small) trained on 9,297 mouse face images from Tanaka et al. (PLoS ONE 2023).")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("When the trained model is bundled, this screen will show the results below instead of this message.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Important limitation: Tanaka et al. provides 3-class emotional-condition labels (normal, pain, tickle) without per-mouse IDs — not human 5-action-unit Mouse Grimace Scale scores. Treat scores as a first-pass condition estimate to check by eye until a human-scored 5-AU model is trained.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("The grimace model has not been trained yet, so there is no accuracy number to report. The app currently runs a placeholder scorer that measures brightness and contrast, and every report it makes is labelled as a placeholder.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("When the trained model is bundled, this screen will show the results below instead of this message.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(
+            (hasBundledModel ? Color.blue : Color.orange).opacity(0.12),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Held-out prototype results
+
+    private var heldOutPrototypeResults: some View {
+        SectionCard(title: "Held-out prototype test (Tanaka condition proxy)") {
+            Text("Evaluated once on 1,500 held-out images across 6 contiguous-frame blocks never seen in training (epoch 3 best checkpoint, seed 42):")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            bullet(
+                "Pain / no-pain condition accuracy: 87.4%",
+                "Binary agreement at prototype cut-off total >= 3 on held-out blocks."
+            )
+            bullet(
+                "Per-head proxy agreement: 87.5% mean",
+                "Orbital tightening 87.7%, nose bulge 87.3%, cheek bulge 87.3%, ear position 87.5%, whisker change 87.7%."
+            )
+            bullet(
+                "Correlation with proxy totals: r = 0.79",
+                "Total-score MAE: 1.32 points on the 0 to 10 scale."
+            )
+            bullet(
+                "Model footprint: 1.6 MB (8-bit Core ML)",
+                "MobileNetV3-Small backbone (1.53M parameters), fully offline."
+            )
+
+            Text("Caveat: because Tanaka et al. has no animal IDs or human per-AU ratings, these numbers measure condition classification on held-out frame blocks — not validated human MGS agreement.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - What exists today
