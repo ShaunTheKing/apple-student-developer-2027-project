@@ -332,10 +332,19 @@ def run_csv_mode(args: argparse.Namespace) -> int:
 # is proxy data -- hence the loud warning, on stdout, on stderr, and in the
 # sidecar notes file that travels with the manifest.
 
+TANAKA_CONDITION_ALIASES: dict[str, str] = {
+    "neutral": "neutral",
+    "normal": "neutral",
+    "painful": "painful",
+    "pain": "painful",
+    "tickling": "tickling",
+    "tickle": "tickling",
+}
+
 TANAKA_PROXY_SCORES: dict[str, tuple[int, ...]] = {
-    "neutral": (0, 0, 0, 0, 0),   # Neutral condition -> encoded as all-zero
-    "painful": (2, 2, 2, 2, 2),   # Painful condition -> encoded as all-two (PROXY)
-    "tickling": (0, 0, 0, 0, 0),  # Positive condition -> encoded as all-zero (PROXY)
+    "neutral": (0, 0, 0, 0, 0),   # Neutral/normal condition -> encoded as all-zero
+    "painful": (2, 2, 2, 2, 2),   # Painful/pain condition -> encoded as all-two (PROXY)
+    "tickling": (0, 0, 0, 0, 0),  # Tickling/tickle condition -> encoded as all-zero (PROXY)
 }
 
 TANAKA_WARNING = """\
@@ -382,6 +391,10 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
     # --tickling: "zero" includes Tickling/ as all-zero proxy; "skip" drops it.
     include_tickling = args.tickling == "zero"
     mouse_pattern = re.compile(args.mouse_id_regex) if args.mouse_id_regex else None
+    pseudo_group_size = int(getattr(args, "pseudo_group_size", 0) or 0)
+    if pseudo_group_size < 0:
+        print("ERROR: --pseudo-group-size must be >= 0.", file=sys.stderr)
+        return 1
 
     if not images_dir.is_dir():
         print(f"ERROR: --images-dir is not a directory: {images_dir}", file=sys.stderr)
@@ -394,6 +407,7 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
     skipped_unknown_class = 0
     skipped_tickling = 0
     unknown_mouse_rows = 0
+    pseudo_grouped_rows = 0
 
     # Sorted discovery: same extracted folder -> same manifest, byte for byte,
     # regardless of filesystem iteration order. Reproducibility first.
@@ -406,15 +420,16 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
         rel_path = image_file.relative_to(images_dir)
         rel_parts = rel_path.parts
         # The condition folder is the first path component (case-insensitive)
-        # that names a known condition, e.g. Neutral/... or sub/Neutral/...
+        # that names a known condition (paper names Neutral/Painful/Tickling or
+        # actual Figshare archive folder names normal/pain/tickle).
         class_index = next(
-            (i for i, part in enumerate(rel_parts) if part.lower() in TANAKA_PROXY_SCORES),
+            (i for i, part in enumerate(rel_parts) if part.lower() in TANAKA_CONDITION_ALIASES),
             None,
         )
         if class_index is None:
             skipped_unknown_class += 1
             continue
-        condition = rel_parts[class_index].lower()
+        condition = TANAKA_CONDITION_ALIASES[rel_parts[class_index].lower()]
 
         if condition == "tickling" and not include_tickling:
             skipped_tickling += 1
@@ -424,10 +439,18 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
         # 1. --mouse-id-regex on the relative path, then on the file name;
         # 2. the folder directly under the condition folder, if any
         #    (Neutral/mouse_03/face.jpg -> mouse_03);
-        # 3. "unknown" -- loud, counted below, never silently invented.
+        # 3. optional contiguous-frame pseudo-blocks (--pseudo-group-size N),
+        #    used when the public archive has flat numbered frames with no
+        #    animal IDs (keeps adjacent frames in the same split, NOT true
+        #    animal-level separation);
+        # 4. "unknown" -- loud, counted below, never silently invented.
         mouse_id = extract_mouse_id(mouse_pattern, rel_path.as_posix(), image_file.name)
         if mouse_id is None and len(rel_parts) > class_index + 2:
             mouse_id = rel_parts[class_index + 1]
+        if mouse_id is None and pseudo_group_size > 0:
+            block_idx = class_counts[condition] // pseudo_group_size
+            mouse_id = f"tanaka_{condition}_blk{block_idx:02d}"
+            pseudo_grouped_rows += 1
         if mouse_id is None:
             mouse_id = "unknown"
             unknown_mouse_rows += 1
@@ -445,13 +468,22 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
     if skipped_unknown_class:
         print(
             f"WARNING: skipped {skipped_unknown_class} image(s) not under a "
-            f"Neutral/, Painful/ or Tickling/ folder.",
+            f"Neutral/normal, Painful/pain or Tickling/tickle folder.",
             file=sys.stderr,
         )
     if skipped_tickling:
         print(
-            f"WARNING: skipped {skipped_tickling} Tickling/ image(s) "
+            f"WARNING: skipped {skipped_tickling} Tickling/tickle image(s) "
             f"(--tickling skip).",
+            file=sys.stderr,
+        )
+    if pseudo_grouped_rows:
+        print(
+            f"WARNING: {pseudo_grouped_rows} row(s) assigned contiguous-frame "
+            f"pseudo-groups of {pseudo_group_size} frames (--pseudo-group-size) "
+            f"because the archive has no per-mouse IDs. This reduces adjacent-"
+            f"frame leakage vs random splitting, but is NOT true mouse-level "
+            f"separation -- report Tanaka metrics accordingly.",
             file=sys.stderr,
         )
     if unknown_mouse_rows:
@@ -465,8 +497,9 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
 
     if not rows:
         print(
-            f"ERROR: no Neutral/Painful/Tickling images found under {images_dir}. "
-            f"Extract the Tanaka download first (download_figshare.py --download --extract).",
+            f"ERROR: no Neutral/normal, Painful/pain, or Tickling/tickle images "
+            f"found under {images_dir}. Extract the Tanaka download first "
+            f"(download_figshare.py --download --extract).",
             file=sys.stderr,
         )
         return 1
@@ -487,7 +520,8 @@ def run_tanaka_mode(args: argparse.Namespace) -> int:
             f"Rows written: {len(rows)}",
             f"Images per condition: {dict(sorted(class_counts.items()))}",
             f"Tickling handling: {'included as all-zero proxy' if include_tickling else 'skipped (--tickling skip)'}",
-            f"Mouse-id regex: {args.mouse_id_regex or '(none; subfolder or \"unknown\" fallback)'}",
+            f"Mouse-id regex: {args.mouse_id_regex or '(none; subfolder or fallback)'}",
+            f"Pseudo-group size: {pseudo_group_size or '(disabled)'} (rows pseudo-grouped: {pseudo_grouped_rows})",
             f"Rows with mouse_id='unknown': {unknown_mouse_rows}",
             f"Skipped (not under a condition folder): {skipped_unknown_class}",
             f"Skipped Tickling (--tickling skip): {skipped_tickling}",
@@ -683,8 +717,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--tickling",
         choices=("zero", "skip"),
         default="zero",
-        help="Tickling/ handling: 'zero' includes it as an all-zero proxy "
-        "(default), 'skip' excludes Tickling/ images",
+        help="Tickling/tickle handling: 'zero' includes it as an all-zero proxy "
+        "(default), 'skip' excludes Tickling/tickle images",
+    )
+    tanaka_parser.add_argument(
+        "--pseudo-group-size",
+        type=int,
+        default=0,
+        help="if > 0 and no mouse_id regex/subfolder exists, group sorted "
+        "frames per condition into contiguous blocks of N frames (reduces "
+        "adjacent-frame leakage; NOT true mouse-level separation)",
     )
     tanaka_parser.set_defaults(func=run_tanaka_mode)
 
