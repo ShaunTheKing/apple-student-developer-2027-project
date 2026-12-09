@@ -134,7 +134,7 @@ def prepare_data(
     """Locate (or create) the manifest and return ``(manifest, train, val, test, is_synthetic)``."""
     data_dir = args.data_dir
     if data_dir is None and args.manifest is None:
-        if is_synthetic:
+        if args.synthetic:
             data_dir = Path("training/data/synthetic_sample")
         else:
             raise SystemExit(
